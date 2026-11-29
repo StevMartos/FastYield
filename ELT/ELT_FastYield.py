@@ -93,12 +93,12 @@ def main():
     # --- General parameters for the simulation ---
     SNR_thr            = 1               # Detection threshold
     exposure_time      = 10*60           # Total exposure time per planet [mn]
-    force_new_calc     = True            # Forcing new simulations calculations
+    force_new_calc     = False           # Forcing new simulations calculations
     thermal_model      = "None"          # Model for the thermal spectrum of the planet ("BT-Settl", "Exo-REM", "SONORA", "PICASO", "Saumon", etc.)
     reflected_model    = "auto"          # Model for the albedo of the planet ("tellurics", "flat", "PICASO")
     post_processing    = "MM"            # Post-processing method ("MM" or "DI")
     Rc                 = 1_00            # MM cut-off resolution
-    filter_type        = "gaussian"      # MM filter type
+    filter_type        = "gaussian_fast" # MM filter type
     force_inside_bands = False           # Not allowing wave axis to be outside the original bands ranges
     table_type         = "Archive"       # "Archive": for all known exoplanets | "Simulated": TODO
     
@@ -120,13 +120,9 @@ def main():
     # --- Parameters space to explore ---
     # Size of the parameters space to explore (N**Ndim)
     N                = 20
-    #N                = 5
     # Spectral resolution (for each R, it is assumed to be constant along the whole wavelength range)
     R_min            = Rc           # [dimensionless]
-    if instru == "HARMONI":  
-        R_max        = 100_000      # [dimensionless]
-    elif instru == "ANDES":
-        R_max        = 200_000      # [dimensionless]
+    R_max            = 200_000      # [dimensionless]
     # Band center and physical bandwidth: [l0 - Dl/2, l0 + Dl/2] in µm.
     l0_min           = 0.6          # [µm] 
     l0_max           = 3.0          # [µm]
@@ -162,13 +158,13 @@ def main():
         IWA_min      = None         # [mas]
         IWA_max      = None         # [mas]
     # Axis
-    R            = np.logspace(np.log10(R_min),       np.log10(R_max),         N) # i dim
-    l0           = np.linspace(l0_min,                l0_max,                2*N) # j dim
-    Dl           = np.logspace(np.log10(Dl_min),      np.log10(Dl_max),      2*N) # k dim [µm]
-    trans_instru = np.linspace(trans_instru_min,      trans_instru_max,      2*N) # l dim
-    sigma_m      = np.logspace(np.log10(sigma_m_min), np.log10(sigma_m_max), 2*N) # m dim
-    FoV          = np.logspace(np.log10(FoV_min),     np.log10(FoV_max),     2*N) # n dim
-    WFE          = np.linspace(WFE_min,               WFE_max,               2*N) # o dim
+    R            = np.logspace(np.log10(R_min),            np.log10(R_max),            N) # i dim
+    l0           = np.linspace(l0_min,                     l0_max,                     2*N) # j dim
+    Dl           = np.logspace(np.log10(Dl_min),           np.log10(Dl_max),           2*N) # k dim [µm]
+    trans_instru = np.logspace(np.log10(trans_instru_min), np.log10(trans_instru_max), 2*N) # l dim
+    sigma_m      = np.logspace(np.log10(sigma_m_min),      np.log10(sigma_m_max),      2*N) # m dim
+    FoV          = np.logspace(np.log10(FoV_min),          np.log10(FoV_max),          2*N) # n dim
+    WFE          = np.linspace(WFE_min,                    WFE_max,                    2*N) # o dim
     if w_coronagraph:
         IWA      = np.logspace(np.log10(IWA_min),     np.log10(IWA_max),     2*N) # p dim
     else:
@@ -628,7 +624,9 @@ def main():
                 for ib in range(N_band):
                     valid_2D_list[ib][i] = (wave_1D_list[i] >= lmin_bands[ib]) & (wave_1D_list[i] <= lmax_bands[ib])
         
-            # There is no partial-band masking: windows must be fully valid.
+            # Spectral windows may be truncated at the model boundaries.
+            # PSF windows are independently restricted to the available PSF wavelength range.
+            # Boundary configurations therefore correspond to partial spectral coverage.
             # Retain None so metrics_slice can use the existing interface.
             # Tellurics spectrum on this grid (one call per res)
             trans_tell_1D_list[i] = trans_tell.degrade_resolution(wave_res, renorm=False, R_output=res).flux
@@ -1157,7 +1155,13 @@ def main():
             x0 = 0.1  # [%] = 1e-3 in fractional units with VLT/SPHERE PACO
             ax.axvline(x0, c="k", ls="--", lw=lw)
             ax.annotate("Optimistic on-sky DI", xy=(x0, 0.5), xycoords=("data", "axes fraction"), xytext=(6, 0), textcoords="offset points", rotation=270, va="center", ha="left", fontsize=fontsize+4, color="k", bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="gray", alpha=0.85), zorder=5, clip_on=True)
-    
+        
+        # --- WFE ELT/PCS goal marker ---
+        if params_names[dim] == "WFE [nm RMS]":
+            x0 = 50 # [nm RMS]
+            ax.axvline(x0, c="k", ls=":", lw=lw)
+            ax.annotate("ELT/PCS", xy=(x0, 0.5), xycoords=("data", "axes fraction"), xytext=(6, 0), textcoords="offset points", rotation=270, va="center", ha="left", fontsize=fontsize+4, color="k", bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="gray", alpha=0.85), zorder=5, clip_on=True)
+        
     # Turn off unused axes (if Ndim not multiple of ncols)
     for k in range(Ndim, nrows*ncols):
         r = k // ncols
@@ -1917,14 +1921,20 @@ def main():
 
         # --- Systematic budget markers ---
         if post_processing == "MM" and params_names[dim] == "sigma_m [%]":
-            x0 = 1.0
+            x0 = 1.0 # [%]
             ax.axvline(x0, c="k", ls=":", lw=lw)
             ax.annotate("JWST/MIRI/MRS", xy=(x0, 0.5), xycoords=("data", "axes fraction"), xytext=(6, 0), textcoords="offset points", rotation=270, va="center", ha="left", fontsize=fontsize+4, color="k", bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="gray", alpha=0.85), zorder=5, clip_on=True)
         elif post_processing == "DI" and params_names[dim] == "sigma_m [%]":
-            x0 = 0.1
+            x0 = 0.1 # [%]
             ax.axvline(x0, c="k", ls="--", lw=lw)
             ax.annotate("Optimistic on-sky DI", xy=(x0, 0.5), xycoords=("data", "axes fraction"), xytext=(6, 0), textcoords="offset points", rotation=270, va="center", ha="left", fontsize=fontsize+4, color="k", bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="gray", alpha=0.85), zorder=5, clip_on=True)
-
+        
+        # --- WFE ELT/PCS goal marker ---
+        if params_names[dim] == "WFE [nm RMS]":
+            x0 = 50 # [nm RMS]
+            ax.axvline(x0, c="k", ls=":", lw=lw)
+            ax.annotate("ELT/PCS", xy=(x0, 0.5), xycoords=("data", "axes fraction"), xytext=(6, 0), textcoords="offset points", rotation=270, va="center", ha="left", fontsize=fontsize+4, color="k", bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="gray", alpha=0.85), zorder=5, clip_on=True)
+        
     # --- Turn off unused axes ---
     for k in range(Ndim, nrows*ncols):
         axes[k // ncols, k % ncols].axis("off")
