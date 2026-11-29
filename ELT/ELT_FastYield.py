@@ -6,7 +6,7 @@ os.environ["NUMEXPR_NUM_THREADS"]  = "1"
 os.environ["NUMBA_NUM_THREADS"]    = "1"
 
 # import FastYield modules
-from fastyield.config import h, c, planet_types, get_sim_data_path
+from fastyield.config import h, c, planet_types, get_sim_data_path, rad2arcsec
 from fastyield.get_specs import get_config_data, load_tell_trans, get_transmission
 from fastyield.spectrum import get_wavelength_axis_constant_R, Spectrum, load_vega_spectrum, get_wave_K, get_wave_band, get_counts_from_density
 from fastyield.FastYield import load_planet_table, get_mask_planet_type, get_filename_table, get_SNR_from_table, get_planet_index
@@ -58,7 +58,7 @@ def main():
     dtype = np.float32
     
     # --- Instrument specs (fixed) --- 
-    instru        = "HARMONI"                                    # Instrument's name
+    instru        = "ANDES"                                      # Instrument's name
     strehl        = "JQ1" if instru == "HARMONI" else "MED"      # AO performance
     config_data   = get_config_data(instru)                      # Getting global instrument specs
     instru_type   = config_data["type"]                          # Type of instrument
@@ -763,12 +763,23 @@ def main():
     ptypes             = ["Jupiter",                 "Saturn",                "Neptune",                 "Earth"]
     label_ptypes       = {"Jupiter": "Jupiter-like", "Saturn": "Saturn-like", "Neptune": "Neptune-like", "Earth": "Earth-like"}
     
+    # Plot-only IWA conversion: ANDES uses the same reference spectral window
+    # for every fiber scale. Keep IWA and IWA_ref in mas for all calculations.
+    if instru == "ANDES":
+        lambdaD_mas            = np.nanmean(l0_ref)*1e-6/D * rad2arcsec*1000  # [mas] at lambda_ref
+        IWA_plot, IWA_ref_plot = IWA/lambdaD_mas, IWA_ref/lambdaD_mas
+    else:
+        IWA_plot, IWA_ref_plot = IWA, IWA_ref
+    IWA_name   = "IWA [lambda/D]" if instru == "ANDES" else "IWA [mas]"
+    IWA_label  = r"IWA [$\lambda/D$]" if instru == "ANDES" else r"IWA [mas]"
+    IWA_title  = r"Coronagraph IWA [$\lambda/D$]" if instru == "ANDES" else r"Coronagraph $IWA$ [mas]"
+
     # Define parameters and their names
-    params         = [R,                           l0,                                                Dl,                                           trans_instru,                                    100*sigma_m,                                                                      FoV,                     WFE,                                         IWA]                                                # params axis
+    params         = [R,                           l0,                                                Dl,                                           trans_instru,                                    100*sigma_m,                                                                      FoV,                     WFE,                                         IWA_plot]                                           # params axis (plot units only)
     params_islog   = [True,                        False,                                             True,                                         True,                                           True,                                                                             True,                    False,                                       True]                                               # params space (linspace or logspace)
-    params_names   = ["R",                         "l0 [µm]",                                         "Dl [µm]",                                    "trans_instru [e-/ph]",                          "sigma_m [%]",                                                                    "FoV [mas]",             "WFE [nm RMS]",                              "IWA [mas]"]                                        # params names
-    params_names_l = [r"$R$",                      r"$\lambda_0$ [µm]",                               r"$\Delta\lambda$ [µm]",                     r"$\gamma_{instru}$ [e-/ph]",                    r"$\sigma_m$ [%]",                                                                r"$FoV$ [mas]",          r"$WFE$ [nm RMS]",                           r"IWA [mas]",]                                      # params labels
-    params_names_L = [r"Spectral resolution $R$",  r"Bandwidth central wavelength $\lambda_0$ [µm]",  r"Spectral bandwidth $\Delta\lambda$ [µm]",  r"Instrumental transmission $\gamma_{instru}$",  f"{residuals}"r" residual amplitude $\sigma_m$ [%]",  r"Field of View [mas]",  r"Post-AO ${WFE}$ [nm RMS]", r"Coronagraph $IWA$ [mas]"] # params detailed labels
+    params_names   = ["R",                         "l0 [µm]",                                         "Dl [µm]",                                    "trans_instru [e-/ph]",                          "sigma_m [%]",                                                                    "FoV [mas]",             "WFE [nm RMS]",                              IWA_name]                                        # params names
+    params_names_l = [r"$R$",                      r"$\lambda_0$ [µm]",                               r"$\Delta\lambda$ [µm]",                     r"$\gamma_{instru}$ [e-/ph]",                    r"$\sigma_m$ [%]",                                                                r"$FoV$ [mas]",          r"$WFE$ [nm RMS]",                           IWA_label,]                                      # params labels
+    params_names_L = [r"Spectral resolution $R$",  r"Bandwidth central wavelength $\lambda_0$ [µm]",  r"Spectral bandwidth $\Delta\lambda$ [µm]",  r"Instrumental transmission $\gamma_{instru}$",  f"{residuals}"r" residual amplitude $\sigma_m$ [%]",  r"Field of View [mas]",  r"Post-AO ${WFE}$ [nm RMS]", IWA_title] # params detailed labels
     
     # COMPUTING MAIN QUANTITIES
     
@@ -1100,8 +1111,8 @@ def main():
         elif len(params[dim]) == len(WFE) and np.all(params[dim] == WFE):
             ax.axvline(WFE_ref, ls="-", lw=2*lw, c="black", alpha=alpha, zorder=0)
         
-        elif len(params[dim]) == len(IWA) and np.all(params[dim] == IWA):
-            ax.axvline(IWA_ref, ls="-", lw=2*lw, c="black", alpha=alpha, zorder=0)
+        elif len(params[dim]) == len(IWA_plot) and np.all(params[dim] == IWA_plot):
+            ax.axvline(IWA_ref_plot, ls="-", lw=2*lw, c="black", alpha=alpha, zorder=0)
         
         # --- X scale + minor ticks ---
         ax.set_xlim(np.nanmin(params[dim]), np.nanmax(params[dim]))
@@ -1405,7 +1416,7 @@ def main():
     
     # Coronagraphic IWA only when relevant.
     if np.asarray(IWA).size > 1 and np.all([x is not None for x in np.asarray(IWA, dtype=object)]):
-        param_specs.append(dict(name="IWA", values=np.asarray(IWA, float), snr=SNR_4D_IWA, label=r"Coronagraph IWA [mas]", log=True, ref=float(IWA_ref)))
+        param_specs.append(dict(name="IWA", values=np.asarray(IWA_plot, float), snr=SNR_4D_IWA, label=IWA_title, log=True, ref=float(IWA_ref_plot)))
     
     # ----------------------------------------------------------------------------
     # Reference SNR used for the FoV panel
@@ -1791,7 +1802,7 @@ def main():
             return int(np.nanargmin(np.abs(FoV - FoV_ref_ib)))
         if name == "WFE [nm RMS]":
             return int(idx_WFE_ref)
-        if name == "IWA [mas]":
+        if name == IWA_name:
             return int(idx_IWA_ref)
         raise ValueError(f"Unknown parameter: {name}")
 
@@ -1881,8 +1892,8 @@ def main():
                     ax.axvline(FoV_ref[ib], ls="-", lw=2*lw, c=cmap_bands(ib), alpha=alpha, zorder=0)
         elif len(params[dim]) == len(WFE) and np.all(params[dim] == WFE):
             ax.axvline(WFE_ref, ls="-", lw=2*lw, c="black", alpha=alpha, zorder=0)
-        elif len(params[dim]) == len(IWA) and np.all(params[dim] == IWA):
-            ax.axvline(IWA_ref, ls="-", lw=2*lw, c="black", alpha=alpha, zorder=0)
+        elif len(params[dim]) == len(IWA_plot) and np.all(params[dim] == IWA_plot):
+            ax.axvline(IWA_ref_plot, ls="-", lw=2*lw, c="black", alpha=alpha, zorder=0)
 
         # --- X scale + minor ticks ---
         ax.set_xlim(np.nanmin(params[dim]), np.nanmax(params[dim]))
@@ -2570,7 +2581,6 @@ if __name__ == "__main__":
         mp.freeze_support() # for Windows
     _out = main()
     globals().update(_out)
-
 
 
 
