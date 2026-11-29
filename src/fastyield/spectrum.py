@@ -3324,16 +3324,16 @@ def get_spectrum_contribution_name_model(thermal_model, reflected_model):
     name_model: str
         If both are active, the two are joined with '+'.
     """
-    if thermal_model == "None" and reflected_model == "None":
+    if thermal_model.lower() == "none" and reflected_model.lower() == "none":
         raise KeyError("PLEASE DEFINE A MODEL FOR THE THERMAL OR THE REFLECTED COMPONENT !")
     else:
-        if thermal_model == "None":
+        if thermal_model.lower() == "none":
             spectrum_contributions = "reflected"
-        elif reflected_model == "None":
+        elif reflected_model.lower() == "none":
             spectrum_contributions = "thermal"
         else:
             spectrum_contributions = "thermal+reflected"
-        name_model             = thermal_model+"+"+reflected_model
+        name_model = thermal_model+"+"+reflected_model
     return spectrum_contributions, name_model
 
 
