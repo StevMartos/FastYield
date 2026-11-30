@@ -1054,9 +1054,10 @@ def main():
         r  = dim // ncols
         t  = dim % ncols
         ax = axes[r, t]
-        ax.tick_params(axis='both', which='major', labelsize=fontsize+2)
         ax.grid(which="major", linestyle="--", linewidth=0.7, alpha=0.45)
         ax.grid(which="minor", linestyle=":",  linewidth=0.4, alpha=0.25)
+        ax.tick_params(axis="both", which="major", labelsize=fontsize+2, length=10, width=2.0)
+        ax.tick_params(axis="both", which="minor", length=5, width=2.0)
     
         # --- Plot ---
         ymax_global = np.nanmax(Pdet_plot[dim]) if gain else None        
@@ -1196,7 +1197,7 @@ def main():
     #title  = f"ELT/{instru} {quantity_name} with {post_processing.replace('DI', 'differential imaging').replace('MM', 'molecular mapping')}"
     #title += f"\nfor {N_PT_plot} {table_type.replace('Archive', 'known').replace('Simulated', 'simulated')} {ptype_plot_label} planets in {regime_label} light"
     #title += f"\nthermal/reflected split estimated in {band_regime_plot}-band"
-    fig.suptitle(title, fontsize=fontsize+10, weight="bold", y=0.92)
+    fig.suptitle(title, fontsize=fontsize+10, y=0.92)
     fig.tight_layout(h_pad=4.0, w_pad=2.0, rect=[0, 0, 1, 0.91])
     plt.show()
     
