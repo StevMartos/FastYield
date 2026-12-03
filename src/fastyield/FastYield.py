@@ -535,11 +535,11 @@ def planet_table_classification(planet_table=None, dpi=dpi_fig):
     mask_vhot = np.array(1500 <= planet_table["PlanetTeff"].value) & np.array(planet_table["PlanetTeff"].value < 2000)
     mask_uhot = np.array(2000 <= planet_table["PlanetTeff"].value)
 
-    plt.figure(figsize=(9, 5), dpi=dpi)
+    plt.figure(figsize=(8, 5), dpi=dpi)
     plt.xscale('log')
     plt.yscale('log')
-    plt.xlabel(r"Mass $M_\oplus$",   fontsize=18)
-    plt.ylabel(r"Radius $R_\oplus$", fontsize=18)
+    plt.xlabel(r"Mass ($M_\oplus$)",   fontsize=18)
+    plt.ylabel(r"Radius ($R_\oplus$)", fontsize=18)
     #plt.title(f"FastYield classification: {len(planet_table)} known exoplanets", fontsize=16)
     plt.xlim(np.nanmin(mass[mass!=0]), np.nanmax(mass[mass!=0]))
     plt.ylim(np.nanmin(radius[radius!=0]), np.nanmax(radius[radius!=0]))
@@ -577,8 +577,8 @@ def planet_table_classification(planet_table=None, dpi=dpi_fig):
     plt.minorticks_on()
     plt.tick_params(axis='both', labelsize=14)
     plt.xlim(1e-1, 1e4)
-    plt.grid(which="major", linestyle="--", linewidth=0.7, alpha=0.45)
-    plt.grid(which="minor", linestyle=":",  linewidth=0.4, alpha=0.25)
+    # plt.grid(which="major", linestyle="--", linewidth=0.7, alpha=0.45)
+    # plt.grid(which="minor", linestyle=":",  linewidth=0.4, alpha=0.25)
 
     # LEGEND
     ax = plt.gca()
@@ -974,7 +974,7 @@ def planet_table_statistics(planet_table=None):
     smooth_corner = 1
     planet_table  = planet_table[get_valid_mask(planet_table["PlanetMass"])]
 
-    ndim       = 5 # Mp, Rp, Tp, d, a
+    ndim       = 5  # Mp, Rp, Tp, a, d
     data       = np.zeros((len(planet_table), ndim))
     data[:, 0] = np.log10(np.array(planet_table["PlanetMass"].value))
     data[:, 1] = np.log10(np.array(planet_table["PlanetRadius"].value))
@@ -982,14 +982,19 @@ def planet_table_statistics(planet_table=None):
     data[:, 3] = np.log10(np.array(planet_table["SMA"].value))
     data[:, 4] = np.log10(np.array(planet_table["Distance"].value))
 
-    figure = corner.corner( # https://corner.readthedocs.io/en/latest/api/
+    figure = corner.corner(
         data           = data,
         bins           = 30,
-        labels         = [r"$log(\frac{M_p}{M_{\oplus}})$", r"$log(\frac{R_p}{R_{\oplus}})$", r"$T \, [\mathrm{K}]$", r"$log(\frac{SMA}{AU})$", r"$log(\frac{d}{pc})$"],
-        quantiles      = [0.16, 0.5, 0.84], # below -+1 sigma
-        levels         = [0.68, 0.95, 0.997], # 1, 2 and 3 sigma contour
-        show_titles    = True,
-        title_kwargs   = {"fontsize": 14, "pad": 10},
+        labels         = [
+            r"$\log_{10}(M_{\mathrm{p}}/M_{\oplus})$",
+            r"$\log_{10}(R_{\mathrm{p}}/R_{\oplus})$",
+            r"$T_{\mathrm{p}}\;(\mathrm{K})$",
+            r"$\log_{10}(a/\mathrm{au})$",
+            r"$\log_{10}(d/\mathrm{pc})$"
+        ],
+        quantiles      = [0.16, 0.5, 0.84],
+        levels         = [0.68, 0.95, 0.997],
+        show_titles    = False,
         top_ticks      = False,
         plot_density   = True,
         plot_contours  = True,
@@ -998,19 +1003,53 @@ def planet_table_statistics(planet_table=None):
         smooth1d       = smooth_corner,
         color          = "gray",
         contour_kwargs = {"colors": ["black"], "alpha": 0.85, "linewidths": 1.3},
-        hist_kwargs    = {"color":   "black",  "alpha": 0.85, "linewidth":  1.3},
-        label_kwargs   = {"fontsize": 22})
-    #figure.suptitle(f"Archive table statistics (with {len(planet_table)} known exoplanets)", fontsize=18, y=1.05, fontweight="bold")
+        hist_kwargs    = {"color": "black", "alpha": 0.85, "linewidth": 1.3},
+        label_kwargs   = {"fontsize": 22}
+    )
 
+    # Round uncertainties to two significant digits
+    def uncertainty_precision(x):
+        if x <= 0:
+            return None
+        return 1 - int(np.floor(np.log10(float(f"{x:.2g}"))))
+
+    def fmt(x, decimals):
+        return f"{round(float(x), decimals):.{max(decimals, 0)}f}"
+
+    # Display median and asymmetric uncertainties
+    axes = np.asarray(figure.axes).reshape(ndim, ndim)
+
+    for i in range(ndim):
+        q16, q50, q84 = np.quantile(data[:, i], [0.16, 0.5, 0.84])
+
+        err_low  = q50 - q16
+        err_high = q84 - q50
+
+        p_low  = uncertainty_precision(err_low)
+        p_high = uncertainty_precision(err_high)
+        p_med  = min((p for p in (p_low, p_high) if p is not None), default=2)
+
+        med  = fmt(q50, p_med)
+        low  = fmt(err_low, p_low) if p_low is not None else "0"
+        high = fmt(err_high, p_high) if p_high is not None else "0"
+
+        axes[i, i].set_title(
+            rf"${med}_{{-{low}}}^{{+{high}}}$",
+            fontsize=18,
+            pad=10
+        )
+
+    # Axis formatting
     tick_labelsize = 14
+
     for ax in figure.get_axes():
         ax.tick_params(axis="both", which="major", labelsize=tick_labelsize)
         ax.tick_params(axis="both", which="minor", labelsize=tick_labelsize)
         ax.xaxis.get_offset_text().set_fontsize(tick_labelsize)
         ax.yaxis.get_offset_text().set_fontsize(tick_labelsize)
+
     figure.set_dpi(300)
     plt.show(block=False)
-
 
 
 
